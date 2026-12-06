@@ -27,8 +27,10 @@ the lode that owns the file that defined it. Within one lode each
 definition name is unique across the three kinds."))
 
 (defclass skill-definition (definition)
-  ((instructions :initarg :instructions :reader skill-instructions))
-  (:documentation "One recorded skill: the instruction text the model follows."))
+  ((instructions :initarg :instructions :reader skill-instructions)
+   (form :initarg :form :reader skill-definition-form)
+   (source-pathname :initarg :source-pathname :reader skill-definition-source-pathname))
+  (:documentation "One recorded skill: the native :autolith-skill form the model follows."))
 
 (defclass tool-definition (definition)
   ((usage :initarg :usage :reader tool-usage)
@@ -176,6 +178,55 @@ plist that holds only :required with a boolean value."
              (list parameter-name type description required)))))
      parameters)))
 
+(defparameter *skill-form-fields* '(:version :name :description :instructions)
+  "The fields one native skill form declares.")
+
+(defun check-skill-form (lode form)
+  "Return the native skill FORM after validation."
+  (unless (and (proper-list-p form) (eq (first form) :autolith-skill))
+    (definition-error lode form
+                      "a skill must be a native (:autolith-skill ...) form"))
+  (let ((fields (rest form))
+        (values (make-hash-table :test #'eq)))
+    (loop while fields
+          do (unless (rest fields)
+               (definition-error lode form
+                                 "the skill form contains a field without a value"))
+             (let ((key   (first fields))
+                   (value (second fields)))
+               (unless (keywordp key)
+                 (definition-error lode form
+                                   "the skill form field names must be keywords"))
+               (unless (member key *skill-form-fields* :test #'eq)
+                 (definition-error lode form
+                                   (format nil "the skill form field ~S is unknown" key)))
+               (when (nth-value 1 (gethash key values))
+                 (definition-error lode form
+                                   (format nil "the skill form field ~S appears more than once"
+                                           key)))
+               (setf (gethash key values) value))
+             (setf fields (rest (rest fields))))
+    (dolist (key *skill-form-fields*)
+      (unless (nth-value 1 (gethash key values))
+        (definition-error lode form
+                          (format nil "the skill form requires the field ~S" key))))
+    (unless (eql (gethash :version values) 1)
+      (definition-error lode form "the skill form :version must be 1"))
+    (dolist (key '(:name :description :instructions))
+      (let ((value (gethash key values)))
+        (unless (and (stringp value)
+                     (plusp (length (string-trim '(#\Space #\Tab #\Newline #\Return #\Page)
+                                                 value))))
+          (definition-error lode form
+                            (format nil "the skill form field ~S must be a nonempty string"
+                                    key)))))
+    form))
+
+(defun skill-source-pathname ()
+  "Return the source file that declares the current skill form."
+  (or *compile-file-truename*
+      *load-pathname*
+      (error "a skill definition form must come from a file")))
 (defun check-kind-declared (lode kind name)
   "An undeclared kind fails the load (spec: KindsCheckedAtLoad)."
   (unless (member kind (capabilities lode) :test #'string-equal)
@@ -189,16 +240,24 @@ plist that holds only :required with a boolean value."
     (definition-error lode name
                       "the lode already records a definition under this name")))
 
-(defun record-skill (lode name description instructions &key (related '()))
-  "Record one skill the lode author defined (spec: rule RecordSkill)."
-  (let ((name (name-designator lode name))
-        (related (related-designators lode related)))
+(defun record-skill (lode form &key (related '()))
+  "Record one native skill FORM the lode author defined (spec: rule
+RecordSkill). FORM declares :version 1 plus :name, :description, and
+:instructions."
+  (let* ((form    (check-skill-form lode form))
+         (fields  (rest form))
+         (name    (getf fields :name))
+         (related (related-designators lode related)))
     (check-kind-declared lode :skill name)
     (check-name-free lode name)
-    (let ((skill (make-instance 'skill-definition :lode lode :name name
-                                :description description
-                                :instructions instructions
-                                :related related)))
+    (let ((skill (make-instance 'skill-definition
+                                :lode            lode
+                                :name            name
+                                :description     (getf fields :description)
+                                :instructions    (getf fields :instructions)
+                                :form            form
+                                :source-pathname (skill-source-pathname)
+                                :related         related)))
       (push skill (gethash lode *definitions*))
       skill)))
 
@@ -278,10 +337,10 @@ form stays, a literal list is built, a symbol passes through."
          `(list ,@related))
         (t related)))
 
-(defmacro defskill (name description instructions &key (related '()))
-  "Record one skill against the lode that owns this file."
-  `(record-skill (current-lode) ,name ,description ,instructions
-                 :related ,(related-form related)))
+(defmacro defskill (form &key (related '()))
+  "Record one native :autolith-skill FORM against the lode that owns this
+file. FORM declares :version 1 plus :name, :description, and :instructions."
+  `(record-skill (current-lode) ',form :related ,(related-form related)))
 
 (defun parse-defcommand-options (clauses)
   "Return OPTIONS, ARGUMENTS and BODY from the defcommand CLAUSES.

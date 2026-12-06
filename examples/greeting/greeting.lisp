@@ -6,10 +6,13 @@
    #:defcontext))
 (in-package :greeting)
 
-(defskill "greet-person"
-  "Greets a person by name."
-  "Ask for the person's name, then greet them warmly."
-  :related ("person-known"))
+(defskill
+ (:autolith-skill
+  :version      1
+  :name         "greet-person"
+  :description  "Greets a person by name."
+  :instructions "Ask for the person's name, then greet them warmly.")
+ :related ("person-known"))
 
 (defcontext "person-known"
   "The person the lode should greet is known to the session.")

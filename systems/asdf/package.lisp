@@ -33,6 +33,8 @@
      #:definition-related
      #:skill-definition
      #:skill-instructions
+     #:skill-definition-form
+     #:skill-definition-source-pathname
      #:tool-definition
      #:tool-usage
      #:tool-handler

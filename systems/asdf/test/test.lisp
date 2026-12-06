@@ -285,9 +285,11 @@ the process summary stays clean."
 (defun test-definition-records ()
   (let ((lode (make-recording-lode "recording-lode" '(:skill :tool)))
         (handler (lambda (thing) thing)))
-    (let ((skill (autolith-asdf:record-skill lode "greet" "Greets."
-                                             "Say hi."
-                                             :related '("wave"))))
+      (let ((skill (autolith-asdf:record-skill
+                    lode
+                    '(:autolith-skill :version 1 :name "greet"
+                      :description "Greets." :instructions "Say hi.")
+                    :related '("wave"))))
       (check "record-skill class"
              (typep skill 'autolith-asdf:skill-definition))
       (check "skill name"
@@ -296,6 +298,12 @@ the process summary stays clean."
              (string= (autolith-asdf:definition-description skill) "Greets."))
       (check "skill instructions"
              (string= (autolith-asdf:skill-instructions skill) "Say hi."))
+        (check "skill keeps its native form"
+               (equal (autolith-asdf:skill-definition-form skill)
+                      '(:autolith-skill :version 1 :name "greet"
+                        :description "Greets." :instructions "Say hi.")))
+        (check "skill records its source file"
+               (pathnamep (autolith-asdf:skill-definition-source-pathname skill)))
       (check "skill related"
              (equal (autolith-asdf:definition-related skill) '("wave")))
       (check "skill attributed"
@@ -323,15 +331,44 @@ the process summary stays clean."
                   'autolith-asdf:tool-definition))
     (check "find-definition misses"
            (null (autolith-asdf:find-definition lode "nope")))
-    (check "symbol name records lowercase"
-           (string= (autolith-asdf:definition-name
-                     (autolith-asdf:record-skill lode 'sym "d" "i"))
-                    "sym"))))
+      (check "skill form keeps a literal name"
+             (string= (autolith-asdf:definition-name
+                       (autolith-asdf:record-skill
+                        lode
+                        '(:autolith-skill :version 1 :name "sym"
+                          :description "d" :instructions "i")))
+                      "sym"))))
 
 (defun test-definition-failures ()
   (let ((lode (make-recording-lode "failing-lode" '(:tool))))
-    (check-definition-error "undeclared kind fails the load"
-      (lambda () (autolith-asdf:record-skill lode "sneaky" "d" "i")))
+      (check-definition-error "undeclared kind fails the load"
+        (lambda ()
+          (autolith-asdf:record-skill
+           lode
+           '(:autolith-skill :version 1 :name "sneaky"
+             :description "d" :instructions "i"))))
+      (let ((form-lode (make-recording-lode "form-lode" '(:skill))))
+        (check-definition-error "a skill form needs :autolith-skill"
+          (lambda ()
+            (autolith-asdf:record-skill
+             form-lode
+             '(:skill :version 1 :name "x" :description "d" :instructions "i"))))
+        (check-definition-error "a skill form needs version 1"
+          (lambda ()
+            (autolith-asdf:record-skill
+             form-lode
+             '(:autolith-skill :version 2 :name "x" :description "d" :instructions "i"))))
+        (check-definition-error "a skill form needs its fields"
+          (lambda ()
+            (autolith-asdf:record-skill
+             form-lode
+             '(:autolith-skill :version 1 :name "x" :description "d"))))
+        (check-definition-error "a skill form rejects duplicate fields"
+          (lambda ()
+            (autolith-asdf:record-skill
+             form-lode
+             '(:autolith-skill :version 1 :name "x" :name "y"
+               :description "d" :instructions "i")))))
     (check "tool records under a declared kind"
            (typep (autolith-asdf:record-tool lode "dup" "d" "u" #'identity)
                   'autolith-asdf:tool-definition))

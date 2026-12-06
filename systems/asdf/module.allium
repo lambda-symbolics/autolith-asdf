@@ -260,6 +260,12 @@ entity SkillDefinition {
     -- The instruction text the model follows.
     instructions: String
 
+    -- The native (:autolith-skill ...) form the defskill form declared.
+    form: Any
+
+    -- The source file that declared the skill.
+    source_pathname: String
+
     -- Names followed like hyperlinks.
     links: Set<String>
 }
@@ -315,7 +321,7 @@ entity ContextDefinition {
 -- check fails the load when the manifest does not declare :skill.
 
 rule RecordSkill {
-    when: SkillRecorded(author, lode, name, description, instructions, links)
+    when: SkillRecorded(author, lode, name, description, instructions, form, source_pathname, links)
     requires: "skill" in lode.capabilities
     requires:
         not exists SkillDefinition{lode: lode, name: name}
@@ -326,6 +332,8 @@ rule RecordSkill {
         name: name,
         description: description,
         instructions: instructions,
+        form: form,
+        source_pathname: source_pathname,
         links: links
     )
 }
@@ -447,7 +455,7 @@ surface DefinitionSurface {
         lode.capabilities
 
     provides:
-        SkillRecorded(author, lode, name, description, instructions, links)
+        SkillRecorded(author, lode, name, description, instructions, form, source_pathname, links)
         ToolRecorded(author, lode, name, description, usage, parameters, handler, links)
         ContextRecorded(author, lode, name, description, links)
 
