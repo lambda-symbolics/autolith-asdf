@@ -300,14 +300,18 @@ the process summary stays clean."
              (equal (autolith-asdf:definition-related skill) '("wave")))
       (check "skill attributed"
              (eq (autolith-asdf:definition-lode skill) lode)))
-    (let ((tool (autolith-asdf:record-tool lode "run" "Runs." "(run thing)"
-                                           handler)))
-      (check "record-tool class"
-             (typep tool 'autolith-asdf:tool-definition))
-      (check "tool usage"
-             (string= (autolith-asdf:tool-usage tool) "(run thing)"))
-      (check "tool handler"
-             (eq (autolith-asdf:tool-handler tool) handler)))
+      (let ((tool (autolith-asdf:record-tool lode "run" "Runs." "(run thing)"
+                                             handler
+                                             :parameters '((thing :string "The thing." :required t)))))
+        (check "record-tool class"
+               (typep tool 'autolith-asdf:tool-definition))
+        (check "tool usage"
+               (string= (autolith-asdf:tool-usage tool) "(run thing)"))
+        (check "tool parameters"
+               (equal (autolith-asdf:tool-definition-parameters tool)
+                      '(("thing" :string "The thing." t))))
+        (check "tool handler"
+               (eq (autolith-asdf:tool-handler tool) handler)))
     (check "lode-definitions count"
            (= (length (autolith-asdf:lode-definitions lode)) 2))
     (check "lode-definitions order"
@@ -333,6 +337,19 @@ the process summary stays clean."
                   'autolith-asdf:tool-definition))
     (check-definition-error "duplicate name fails the load"
       (lambda () (autolith-asdf:record-tool lode "dup" "d2" "u2" #'identity)))
+      (check-definition-error "duplicate parameter name fails the load"
+        (lambda ()
+          (autolith-asdf:record-tool lode "bad-parameters" "d" "u" #'identity
+                                     :parameters '((name :string "One.")
+                                                   (name :string "Two.")))))
+      (check-definition-error "unknown parameter type fails the load"
+        (lambda ()
+          (autolith-asdf:record-tool lode "bad-type" "d" "u" #'identity
+                                     :parameters '((name :float "One.")))))
+      (check-definition-error "bad parameter option fails the load"
+        (lambda ()
+          (autolith-asdf:record-tool lode "bad-option" "d" "u" #'identity
+                                     :parameters '((name :string "One." :optional t)))))
     (check-definition-error "context kind undeclared"
       (lambda () (autolith-asdf:record-context lode "ctx" "d")))
     (check "failed records left no trace"
@@ -374,6 +391,10 @@ the process summary stays clean."
         (check "fixture defcommand recorded a handler"
                (functionp (autolith-asdf:tool-handler
                            (autolith-asdf:find-definition lode "run"))))
+          (check "fixture defcommand recorded parameters"
+                 (equal (autolith-asdf:tool-definition-parameters
+                         (autolith-asdf:find-definition lode "run"))
+                        '(("thing" :string "The thing to run." t))))
         (check "unused kind warns"
                (some (lambda (w) (search "context" w)) warnings))
         (check "missing related name warns"
@@ -417,6 +438,10 @@ the process summary stays clean."
       (check "example command keeps its handler"
              (functionp (autolith-asdf:tool-handler
                          (autolith-asdf:find-definition lode "greet"))))
+        (check "example command records parameters"
+               (equal (autolith-asdf:tool-definition-parameters
+                       (autolith-asdf:find-definition lode "greet"))
+                      '(("name" :string "The person's name." t))))
       (check "example loads without definition warnings"
              (notany (lambda (w) (or (search "capability" w)
                                      (search "relates to" w)))

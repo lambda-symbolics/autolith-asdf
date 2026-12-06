@@ -32,10 +32,12 @@ definition name is unique across the three kinds."))
 
 (defclass tool-definition (definition)
   ((usage :initarg :usage :reader tool-usage)
+   (parameters :initarg :parameters :initform nil :reader tool-definition-parameters)
    (handler :initarg :handler :reader tool-handler))
   (:documentation
    "One recorded application command. The handler is the function the
-defcommand body defined."))
+defcommand body defined. PARAMETERS lists the command arguments in
+canonical (NAME TYPE DESCRIPTION REQUIRED) form."))
 
 (defclass context-definition (definition)
   ()
@@ -100,6 +102,80 @@ calls this, so records never outlive their source files."
   "Coerce every related name to its recorded form."
   (mapcar (lambda (name) (name-designator lode name)) related))
 
+(defun proper-list-p (value)
+  "Return true when VALUE is a finite proper list."
+  (loop with slow = value
+        with fast = value
+        do (cond ((null fast) (return t))
+                 ((not (consp fast)) (return nil))
+                 ((null (cdr fast)) (return t))
+                 ((not (consp (cdr fast))) (return nil))
+                 (t (setf slow (cdr slow)
+                          fast (cddr fast))
+                    (when (eq slow fast) (return nil))))))
+
+(defun non-empty-string-p (value)
+  "Return true when VALUE is a string with at least one character."
+  (and (stringp value) (plusp (length value))))
+
+(defparameter *tool-parameter-types* '(:string :integer :boolean)
+  "The parameter types a lode command can declare.")
+
+(defun check-tool-parameters (lode name parameters)
+  "Return PARAMETERS in canonical form, or signal a definition error.
+Each entry is (PARAMETER-NAME TYPE DESCRIPTION . OPTIONS). OPTIONS is a
+plist that holds only :required with a boolean value."
+  (unless (proper-list-p parameters)
+    (definition-error lode name "the tool parameters must be a proper list"))
+  (let ((seen '()))
+    (mapcar
+     (lambda (entry)
+       (unless (and (proper-list-p entry) (>= (length entry) 3))
+         (definition-error lode name
+                           (format nil "a tool parameter must be (NAME TYPE DESCRIPTION . OPTIONS), not ~S"
+                                   entry)))
+       (destructuring-bind (parameter-name type description &rest options) entry
+         (let ((parameter-name (name-designator lode parameter-name)))
+           (unless (non-empty-string-p parameter-name)
+             (definition-error lode name
+                               "a tool parameter name must be a nonempty string or symbol"))
+           (when (member parameter-name seen :test #'string=)
+             (definition-error lode name
+                               (format nil "the tool parameter ~S appears more than once"
+                                       parameter-name)))
+           (push parameter-name seen)
+           (unless (member type *tool-parameter-types* :test #'eq)
+             (definition-error lode name
+                               (format nil "the tool parameter ~S has the unknown type ~S"
+                                       parameter-name type)))
+           (unless (and (stringp description) (plusp (length description)))
+             (definition-error lode name
+                               (format nil "the tool parameter ~S needs a nonempty description"
+                                       parameter-name)))
+           (unless (and (proper-list-p options) (evenp (length options)))
+             (definition-error lode name
+                               (format nil "the tool parameter ~S options must be a proper plist"
+                                       parameter-name)))
+           (let ((required nil)
+                 (seen-options '()))
+             (loop for (key value) on options by #'cddr
+                   do (unless (eq key :required)
+                        (definition-error lode name
+                                          (format nil "the tool parameter ~S has the unknown option ~S"
+                                                  parameter-name key)))
+                      (when (member key seen-options :test #'eq)
+                        (definition-error lode name
+                                          (format nil "the tool parameter ~S option ~S appears more than once"
+                                                  parameter-name key)))
+                      (push key seen-options)
+                      (unless (or (null value) (eq value t))
+                        (definition-error lode name
+                                          (format nil "the tool parameter ~S :required value must be a boolean"
+                                                  parameter-name)))
+                      (setf required (and value t)))
+             (list parameter-name type description required)))))
+     parameters)))
+
 (defun check-kind-declared (lode kind name)
   "An undeclared kind fails the load (spec: KindsCheckedAtLoad)."
   (unless (member kind (capabilities lode) :test #'string-equal)
@@ -126,16 +202,19 @@ calls this, so records never outlive their source files."
       (push skill (gethash lode *definitions*))
       skill)))
 
-(defun record-tool (lode name description usage handler &key (related '()))
+(defun record-tool (lode name description usage handler
+                    &key (related '()) (parameters '()))
   "Record one application command the lode author defined (spec: rule
-RecordTool). HANDLER is the function the defcommand body defined."
+RecordTool). HANDLER is the function the defcommand body defined. PARAMETERS
+is the command's argument declaration."
   (let ((name (name-designator lode name))
         (related (related-designators lode related)))
     (check-kind-declared lode :tool name)
     (check-name-free lode name)
     (let ((tool (make-instance 'tool-definition :lode lode :name name
                                :description description :usage usage
-                               :handler handler :related related)))
+                               :handler handler :related related
+                               :parameters (check-tool-parameters lode name parameters))))
       (push tool (gethash lode *definitions*))
       tool)))
 
@@ -204,13 +283,44 @@ form stays, a literal list is built, a symbol passes through."
   `(record-skill (current-lode) ,name ,description ,instructions
                  :related ,(related-form related)))
 
-(defmacro defcommand (name description usage related arguments &body body)
+(defun parse-defcommand-options (clauses)
+  "Return OPTIONS, ARGUMENTS and BODY from the defcommand CLAUSES.
+OPTIONS is a plist of the :related and :parameters values. ARGUMENTS is the
+handler lambda list. BODY holds the handler forms."
+  (let ((options nil)
+        (seen '())
+        (rest clauses))
+    (loop while (and rest (keywordp (first rest)))
+          do (let ((key (first rest)))
+               (unless (member key '(:related :parameters) :test #'eq)
+                 (shape-error clauses
+                              (format nil "the defcommand option ~S is unknown" key)))
+               (unless (cdr rest)
+                 (shape-error clauses
+                              (format nil "the defcommand option ~S has no value" key)))
+               (when (member key seen :test #'eq)
+                 (shape-error clauses
+                              (format nil "the defcommand option ~S appears more than once" key)))
+               (push key seen)
+               (setf (getf options key) (second rest)
+                     rest (cddr rest))))
+    (unless rest
+      (shape-error clauses "defcommand needs a handler lambda list"))
+    (values options (first rest) (rest rest))))
+
+(defmacro defcommand (name description usage &rest clauses)
   "Define the command's handler function and record the command against
-the lode that owns this file. NAME is a symbol."
-  `(progn
-     (defun ,name ,arguments ,@body)
-     (record-tool (current-lode) ',name ,description ,usage
-                  (fdefinition ',name) :related ,(related-form related))))
+  the lode that owns this file. NAME is a symbol. CLAUSES holds the keyword
+  options :related and :parameters, then the handler lambda list, then the
+  body forms."
+  (multiple-value-bind (options arguments body)
+      (parse-defcommand-options clauses)
+    `(progn
+       (defun ,name ,arguments ,@body)
+       (record-tool (current-lode) ',name ,description ,usage
+                    (fdefinition ',name)
+                    :related ,(related-form (getf options :related))
+                    :parameters ',(getf options :parameters)))))
 
 (defmacro defcontext (name description &key (related '()))
   "Record one context contribution against the lode that owns this

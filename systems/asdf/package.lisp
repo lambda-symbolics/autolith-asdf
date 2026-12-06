@@ -36,6 +36,7 @@
      #:tool-definition
      #:tool-usage
      #:tool-handler
+     #:tool-definition-parameters
      #:context-definition
      #:record-skill
      #:record-tool

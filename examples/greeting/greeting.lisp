@@ -17,6 +17,7 @@
 (defcommand greet
   "Greets one person by name."
   "(greet NAME)"
-  ("greet-person")
+  :related ("greet-person")
+  :parameters ((name :string "The person's name." :required t))
   (name)
   (format nil "Hello, ~A." name))

@@ -15,6 +15,19 @@
 -- runtime instances, deactivate and diagnose.
 
 ------------------------------------------------------------
+-- Value Types
+------------------------------------------------------------
+
+-- One argument a lode command declares. The parameter type is a
+-- closed vocabulary: string, integer or boolean.
+value ToolParameter {
+    name: String
+    parameter_type: string | integer | boolean
+    description: String
+    required: Boolean
+}
+
+------------------------------------------------------------
 -- Contracts
 ------------------------------------------------------------
 
@@ -63,7 +76,7 @@ contract ManifestSchema {
 contract LodeDefinitions {
     record_skill: (lode: Manifest, name: String, description: String, instructions: String, links: Set<String>) -> SkillDefinition
 
-    record_tool: (lode: Manifest, name: String, description: String, usage: String, handler: Any, links: Set<String>) -> ToolDefinition
+    record_tool: (lode: Manifest, name: String, description: String, usage: String, parameters: List<ToolParameter>, handler: Any, links: Set<String>) -> ToolDefinition
 
     record_context: (lode: Manifest, name: String, description: String, links: Set<String>) -> ContextDefinition
 
@@ -72,6 +85,9 @@ contract LodeDefinitions {
         -- the manifest's capabilities while the lode loads. An
         -- undeclared kind fails the load. The manager does not
         -- recheck kinds.
+    @invariant ToolParametersCheckedAtLoad
+        -- Each command parameter declares a unique name, a known type
+        -- and a nonempty description. A wrong shape fails the load.
 
     @invariant UnusedKindWarns
         -- A declared kind with no recorded definition at the end of
@@ -264,6 +280,9 @@ entity ToolDefinition {
     -- The command's usage text.
     usage: String
 
+    -- The command's declared arguments in declaration order.
+    parameters: List<ToolParameter>
+
     -- The function the defcommand body defined.
     handler: Any
 
@@ -316,7 +335,7 @@ rule RecordSkill {
 -- declare :tool.
 
 rule RecordTool {
-    when: ToolRecorded(author, lode, name, description, usage, handler, links)
+    when: ToolRecorded(author, lode, name, description, usage, parameters, handler, links)
     requires: "tool" in lode.capabilities
     requires:
         not exists SkillDefinition{lode: lode, name: name}
@@ -327,6 +346,7 @@ rule RecordTool {
         name: name,
         description: description,
         usage: usage,
+        parameters: parameters,
         handler: handler,
         links: links
     )
@@ -428,7 +448,7 @@ surface DefinitionSurface {
 
     provides:
         SkillRecorded(author, lode, name, description, instructions, links)
-        ToolRecorded(author, lode, name, description, usage, handler, links)
+        ToolRecorded(author, lode, name, description, usage, parameters, handler, links)
         ContextRecorded(author, lode, name, description, links)
 
     contracts:
