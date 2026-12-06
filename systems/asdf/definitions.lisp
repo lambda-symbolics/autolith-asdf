@@ -337,10 +337,23 @@ form stays, a literal list is built, a symbol passes through."
          `(list ,@related))
         (t related)))
 
-(defmacro defskill (form &key (related '()))
-  "Record one native :autolith-skill FORM against the lode that owns this
-file. FORM declares :version 1 plus :name, :description, and :instructions."
-  `(record-skill (current-lode) ',form :related ,(related-form related)))
+(defmacro defskill (&key (name nil name-p)
+                      (description nil description-p)
+                      (instructions nil instructions-p)
+                      (related '()))
+  "Record one skill against the lode that owns this file. NAME, DESCRIPTION
+and INSTRUCTIONS become the fields of the native :autolith-skill form."
+  (unless (and name-p description-p instructions-p)
+    (shape-error (list :name name :description description
+                       :instructions instructions :related related)
+                 "defskill requires :name, :description and :instructions"))
+  `(record-skill (current-lode)
+                 (list :autolith-skill
+                       :version 1
+                       :name ,name
+                       :description ,description
+                       :instructions ,instructions)
+                 :related ,(related-form related)))
 
 (defun parse-defcommand-options (clauses)
   "Return OPTIONS, ARGUMENTS and BODY from the defcommand CLAUSES.

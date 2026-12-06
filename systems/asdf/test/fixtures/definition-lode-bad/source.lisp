@@ -4,8 +4,6 @@
 (in-package :definition-lode-bad)
 
 (autolith-asdf:defskill
- (:autolith-skill
-  :version      1
-  :name         "sneaky"
-  :description  "Not declared."
-  :instructions "Fails the load."))
+ :name         "sneaky"
+ :description  "Not declared."
+ :instructions "Fails the load.")
