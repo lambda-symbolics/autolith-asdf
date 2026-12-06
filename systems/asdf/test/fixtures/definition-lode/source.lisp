@@ -7,7 +7,7 @@
  :name         "greet"
  :description  "Greets the person."
  :instructions "Say hi warmly."
- :related      ("wave" "ghost"))
+ :related      (wave ghost))
 (autolith-asdf:defskill
  :name         "wave"
  :description  "Waves."

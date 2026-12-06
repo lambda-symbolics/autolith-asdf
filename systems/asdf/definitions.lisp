@@ -330,11 +330,17 @@ warns. A related name with no matching definition in the lode warns."
 
 (defun related-form (related)
   "The expansion of one definition form's related argument: a quoted
-form stays, a literal list is built, a symbol passes through."
+form stays, a literal list is built, and an unquoted symbol in that list
+becomes a quoted name."
   (cond ((and (consp related) (eq (first related) 'quote))
          related)
         ((consp related)
-         `(list ,@related))
+         `(list ,@(mapcar (lambda (name)
+                            (if (or (stringp name)
+                                    (and (consp name) (eq (first name) 'quote)))
+                                name
+                                `',name))
+                          related)))
         (t related)))
 
 (defmacro defskill (&key (name nil name-p)
