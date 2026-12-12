@@ -53,10 +53,20 @@ the process summary stays clean."
     (error (condition)
       (record-failure name (format nil "wrong error: ~A" condition)))))
 
+(defun test-parser-reinstallation ()
+  (autolith-asdf::install-dependency-parser)
+  (let ((parse (fdefinition 'asdf/parse-defsystem::parse-dependency-def)))
+    (check "plain dependency after reload" (equal "foo" (funcall parse "foo")))
+    (check "versioned dependency after reload"
+           (equal '(:version "foo" "1.0") (funcall parse '(:version "foo" "1.0"))))
+    (check "full dependency after reload"
+           (equal "foo" (funcall parse '("foo" :file "foo/"))))))
+
 (defun run-all-tests ()
   (reset-results)
   (mapc #'funcall
         (list #'test-plain-entry
+                #'test-parser-reinstallation
               #'test-versioned-entry
               #'test-sourced-entry
               #'test-option-shapes

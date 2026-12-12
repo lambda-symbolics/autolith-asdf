@@ -17,14 +17,21 @@
        (keywordp (second entry))
        (third entry)))
 
-(defparameter *original-parse-dependency-def*
-  (fdefinition 'asdf/parse-defsystem::parse-dependency-def))
+(defvar *installed-dependency-parser* nil)
 
-(defun asdf/parse-defsystem::parse-dependency-def (dependency-def)
-  "Accept the full manifest entry shape; every other form stays ASDF's."
-  (if (full-entry-p dependency-def)
-      (first dependency-def)
-      (funcall *original-parse-dependency-def* dependency-def)))
+(defun install-dependency-parser ()
+  "Wrap each ASDF parser once, including after an ASDF upgrade."
+  (let* ((name 'asdf/parse-defsystem::parse-dependency-def)
+         (parser (fdefinition name)))
+    (unless (eq parser *installed-dependency-parser*)
+      (setf *installed-dependency-parser*
+            (lambda (entry)
+              (if (full-entry-p entry)
+                  (first entry)
+                  (funcall parser entry)))
+            (fdefinition name) *installed-dependency-parser*))))
+
+(install-dependency-parser)
 
 (defclass system (asdf:system)
   ((activation :initform nil :initarg :activate :accessor activation)
