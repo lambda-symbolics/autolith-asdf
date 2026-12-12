@@ -450,6 +450,13 @@ the process summary stays clean."
              (file (asdf:find-component lode "extra"))
              (greet (autolith-asdf:find-definition lode "greet")))
         (check "second file recorded" (autolith-asdf:find-definition lode "old"))
+        (let ((*features* (list* :rename-extra :fail-extra *features*)))
+          (check-condition "abort after recording a skill"
+                           (lambda () (asdf:perform (asdf:make-operation 'asdf:load-op) file))
+                           'error))
+        (check "failed load restores the earlier records"
+               (and (autolith-asdf:find-definition lode "old")
+                    (null (autolith-asdf:find-definition lode "new"))))
         (let ((*features* (cons :rename-extra *features*)))
           (asdf:perform (asdf:make-operation 'asdf:load-op) file))
         (check "only the reloaded file's records change"

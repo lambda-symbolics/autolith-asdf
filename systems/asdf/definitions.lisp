@@ -429,9 +429,18 @@ form records the common fields first."
 (defun call-with-lode-file (lode file load-file)
   "Replace just the records of FILE in LODE."
   (let ((*current-lode* lode)
-        (*definition-component-path* (rest (asdf:component-find-path file))))
-    (prune-definitions lode *definition-component-path*)
-    (funcall load-file)))
+        (*definition-component-path* (rest (asdf:component-find-path file)))
+        (previous (gethash lode *definitions*))
+        (completed nil))
+    (unwind-protect
+         (progn
+           (prune-definitions lode *definition-component-path*)
+           (multiple-value-prog1 (funcall load-file)
+             (setf completed t)))
+      (unless completed
+        (if previous
+            (setf (gethash lode *definitions*) previous)
+            (remhash lode *definitions*))))))
 
 (defmethod asdf:perform :around ((op asdf:load-op)
                                  (file asdf:cl-source-file))
