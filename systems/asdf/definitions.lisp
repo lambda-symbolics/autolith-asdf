@@ -16,8 +16,11 @@
 ;;; Definition records
 ;;;---------------------------------------------------------------------
 
+(defvar *definition-component-path* nil)
+
 (defclass definition ()
   ((lode :initarg :lode :reader definition-lode)
+   (component-path :initform *definition-component-path* :reader definition-component-path)
    (name :initarg :name :reader definition-name)
    (description :initarg :description :reader definition-description)
    (related :initarg :related :initform nil :reader definition-related))
@@ -86,11 +89,6 @@ definitions, newest first.")
   "The definition LODE recorded under NAME, of any kind, or NIL."
   (find name (gethash lode *definitions*)
         :key #'definition-name :test #'string=))
-
-(defun clear-definitions (lode)
-  "Drop every definition LODE recorded. A lode load that starts again
-calls this, so records never outlive their source files."
-  (remhash lode *definitions*))
 
 (defun name-designator (lode name)
   "One definition name: a string stays, a symbol reads as lowercase."
@@ -418,20 +416,22 @@ form records the common fields first."
         when (typep parent 'system)
           return parent))
 
-(defvar *loading-lodes* '()
-  "The lodes whose loads are in progress.")
+(defun prune-definitions (lode &optional replacing)
+  "Discard definitions from removed or reloading components."
+  (setf (gethash lode *definitions*)
+        (remove-if (lambda (path)
+                     (and path
+                          (or (equal path replacing)
+                              (not (typep (asdf:find-component lode path)
+                                          'asdf:cl-source-file)))))
+                   (gethash lode *definitions*) :key #'definition-component-path)))
 
-(defun begin-lode-load (lode)
-  "Open one lode's load session. A lode load that starts again drops
-its stale records first."
-  (unless (member lode *loading-lodes*)
-    (clear-definitions lode)
-    (push lode *loading-lodes*)))
-
-(defun end-lode-load (lode)
-  "Close one lode's load session and report its definition checks."
-  (setf *loading-lodes* (remove lode *loading-lodes*))
-  (finish-lode-load lode))
+(defun call-with-lode-file (lode file load-file)
+  "Replace just the records of FILE in LODE."
+  (let ((*current-lode* lode)
+        (*definition-component-path* (rest (asdf:component-find-path file))))
+    (prune-definitions lode *definition-component-path*)
+    (funcall load-file)))
 
 (defmethod asdf:perform :around ((op asdf:load-op)
                                  (file asdf:cl-source-file))
@@ -440,11 +440,10 @@ every definition form in the file attributes its record to that lode
 (spec: DefinitionsAttributed)."
   (let ((lode (component-lode file)))
     (if lode
-        (let ((*current-lode* lode))
-          (begin-lode-load lode)
-          (call-next-method))
+        (call-with-lode-file lode file #'call-next-method)
         (call-next-method))))
 
 (defmethod asdf:perform :after ((op asdf:load-op) (s system))
-  "Close one lode's load session and report its definition checks."
-  (end-lode-load s))
+  "Check definitions against the current system components."
+  (prune-definitions s)
+  (finish-lode-load s))

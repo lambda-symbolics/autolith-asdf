@@ -426,8 +426,8 @@ the process summary stays clean."
         (asdf:load-system "definition-lode"))
       (let* ((lode (asdf:find-system "definition-lode"))
              (definitions (autolith-asdf:lode-definitions lode)))
-        (check "fixture records three definitions"
-               (= (length definitions) 3))
+        (check "fixture records four definitions"
+               (= (length definitions) 4))
         (check "fixture definitions attributed to the lode"
                (every (lambda (d) (eq (autolith-asdf:definition-lode d) lode))
                       definitions))
@@ -446,16 +446,19 @@ the process summary stays clean."
                (some (lambda (w) (search "context" w)) warnings))
         (check "missing related name warns"
                (some (lambda (w) (search "ghost" w)) warnings)))
-        (handler-bind ((warning #'collect))
-          (let ((reload-lode (make-recording-lode "reload-lode" '(:skill))))
-            (autolith-asdf:record-skill reload-lode "old" "Old." "Stale.")
-            (autolith-asdf::begin-lode-load reload-lode)
-            (autolith-asdf::end-lode-load reload-lode)
-            (check "a lode load that starts again drops its stale records"
-                   (null (autolith-asdf:find-definition reload-lode "old"))))))))
+      (let* ((lode (asdf:find-system "definition-lode"))
+             (file (asdf:find-component lode "extra"))
+             (greet (autolith-asdf:find-definition lode "greet")))
+        (check "second file recorded" (autolith-asdf:find-definition lode "old"))
+        (let ((*features* (cons :rename-extra *features*)))
+          (asdf:perform (asdf:make-operation 'asdf:load-op) file))
+        (check "only the reloaded file's records change"
+               (and (eq greet (autolith-asdf:find-definition lode "greet"))
+                    (null (autolith-asdf:find-definition lode "old"))
+                    (autolith-asdf:find-definition lode "new"))))))
   (register-fixture-directory "definition-lode-bad")
   (check-definition-error "undeclared kind fails the lode load"
-      (lambda () (asdf:load-system "definition-lode-bad")))
+    (lambda () (asdf:load-system "definition-lode-bad"))))
 
 (defun example-lode-directory ()
   "The directory that holds the greeting example."
