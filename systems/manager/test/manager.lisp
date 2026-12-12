@@ -50,6 +50,20 @@
                  :activate activate
                  :activation-depends-on depends-on))
 
+(defun test-crossed-deactivation ()
+  (let ((a (make-instance 'manager))
+        (b (make-instance 'manager))
+        (lode (make-lode "shared" :capabilities '(:context))))
+    (autolith-asdf:record-context lode "ctx" "Context.")
+    (let ((x (activate a lode)) (y (activate b lode)))
+      (check-condition "reject a foreign run" (lambda () (deactivate b x)) 'error)
+      (check "both runs keep their definitions"
+             (and (eq (run-status x) :active) (eq (run-status y) :active)
+                  (gethash "shared" (manager-installed-definitions a))
+                  (gethash "shared" (manager-installed-definitions b))))
+      (check "each owner can deactivate its run"
+             (and (null (deactivate a x)) (null (deactivate b y)))))))
+
 (defun entry-ok (context)
   "Registers a timer and a connection, then returns the cleanup handle."
   (register context :timer (lambda (policy) (logf (list :timer policy))))
@@ -339,6 +353,7 @@
               #'test-one-live-run-per-system
               #'test-activation-dependencies
               #'test-deactivate-refuses-active-dependents
+                #'test-crossed-deactivation
               #'test-deactivate-sequence
               #'test-deactivate-collects-failures
               #'test-definitions-only-activation

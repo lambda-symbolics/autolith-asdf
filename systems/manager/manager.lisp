@@ -254,6 +254,8 @@ installed definitions, runs the cleanup handle, and returns the
 cleanup failures as one list. Across systems the consumer deactivates
 in reverse activation order; the dependent refusal below forces that
 order."
+  (unless (member run (manager-runs manager) :test #'eq)
+    (error "The run of ~A belongs to a different manager" (run-name run)))
   (unless (eq (run-status run) :active)
     (error "the run of ~A is ~A, not active"
            (run-name run) (run-status run)))
