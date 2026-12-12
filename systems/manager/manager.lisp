@@ -125,13 +125,14 @@ policy the manager applies when it runs the unwind action."
           (refuse (format nil "the lode declares no ~A capability" kind)))
         (unless (member drain '(:wait :cancel))
           (refuse "the drain policy must be :wait or :cancel"))
-        (let ((registration
-                (make-instance 'registration
-                               :run run
-                               :position (1+ (length (run-registrations run)))
-                               :kind kind
-                               :unwind-action unwind-action
-                               :drain drain)))
+        (let* ((latest (first (registrations-newest-first run)))
+               (registration
+                 (make-instance 'registration
+                                :run run
+                                :position (if latest (1+ (registration-position latest)) 1)
+                                :kind kind
+                                :unwind-action unwind-action
+                                :drain drain)))
           (push registration (slot-value run 'registrations))
           registration)))))
 
@@ -199,7 +200,7 @@ The unwind path never uses a cleanup handle: none exists for a failed
 run."
   (setf (slot-value run 'entry-error) condition)
   (transition-run run :unwinding)
-  (dolist (registration (reverse (run-registrations run)))
+  (dolist (registration (registrations-newest-first run))
     (run-unwind-action run registration))
   (transition-run run :failed)
   run)
@@ -271,7 +272,7 @@ order."
     (when dependents
       (error 'deactivation-refused :run run :dependents dependents)))
   (transition-run run :draining)
-  (dolist (registration (reverse (run-registrations run)))
+  (dolist (registration (registrations-newest-first run))
     (run-unwind-action run registration))
   (remhash (run-name run) (manager-installed-definitions manager))
   (let ((handle (run-handle run)))

@@ -143,6 +143,8 @@
     (check "failed run is failed" (eq (run-status run) :failed))
     (check "unwind ran in reverse order"
            (equal *log* '((:timer :wait) (:conn :wait))))
+    (check "unwind preserves registration history"
+           (equal '(1 2) (mapcar #'registration-position (run-registrations run))))
     (check "no handle for a failed run" (null (run-handle run)))
     (check "entry error recorded" (typep (run-entry-error run) 'error))
     (check "unwind result reported" (null (run-failures run)))

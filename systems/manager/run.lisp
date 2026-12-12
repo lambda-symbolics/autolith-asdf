@@ -21,7 +21,7 @@
   ((system :initarg :system :reader run-system
            :documentation "The lode system this run activates.")
    (status :initform :running :reader run-status)
-   (registrations :initform nil)
+   (registrations :initform nil :reader registrations-newest-first)
    (handle :initform nil :reader run-handle)
    (entry-error :initform nil :reader run-entry-error)
    (failures :initform nil))
@@ -32,7 +32,7 @@ retry is a new run."))
 
 (defun run-registrations (run)
   "The registrations RUN tracked, in registration order."
-  (nreverse (copy-list (slot-value run 'registrations))))
+  (reverse (registrations-newest-first run)))
 
 (defun run-failures (run)
   "The cleanup failures RUN collected, in collection order."
