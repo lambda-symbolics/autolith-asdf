@@ -3,6 +3,7 @@
 
 (asdf:defsystem "autolith-asdf"
   :description "Manifest schema library for lode systems."
+  :license "COLL-Attribution"
   :version "0.1.0"
   :depends-on ("asdf")
     :components ((:file "package")

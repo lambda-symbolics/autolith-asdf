@@ -2,6 +2,7 @@
 
 (asdf:defsystem "autolith-manager"
   :description "Client for autolith-asdf: the lode manager."
+  :license "COLL-Attribution"
   :version "0.1.0"
   :depends-on ("autolith-asdf")
   :components ((:file "package")
